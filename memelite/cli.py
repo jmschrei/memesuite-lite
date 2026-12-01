@@ -163,7 +163,7 @@ def _run_annotate(args):
 	# Load BED file of coordinates
 	names = 'chrom', 'start', 'end'
 	df = pandas.read_csv(args.bed, sep="\t", usecols=(0, 1, 2), header=None, 
-		names=names)
+		names=names, dtype={'chrom': str})
 	
 	# Load FASTA file of sequences
 	fa = pyfaidx.Fasta(args.fasta)

@@ -356,6 +356,21 @@ def test_run_annotate(tmp_path, capsys):
 		"FOSL2+JUND_MA1145.1"]
 
 
+def test_run_annotate_numeric_contigs(tmp_path, capsys):
+	# Contig names such as "1" and "2" must be looked up by name, not read as
+	# integers that pyfaidx treats as positional record indexes.
+	fasta = tmp_path / "numeric.fa"
+	fasta.write_text(">1\n" + "A" * 40 + "\n>2\n" + "ACGT" * 10 + "\n")
+	bed = tmp_path / "regions.bed"
+	bed.write_text("1\t0\t20\n2\t0\t20\n")
+
+	args = _tomtom_namespace(bed=str(bed), fasta=str(fasta))
+	_run_annotate(args)
+
+	lines = capsys.readouterr().out.strip().split("\n")
+	assert [line.split("\t")[0].strip() for line in lines] == ["1", "2"]
+
+
 def read_meme_names():
 	"""Return the motif names contained in the test target database."""
 
