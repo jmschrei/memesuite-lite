@@ -1593,3 +1593,81 @@ def test_scan_progress(step):
 	with tqdm(total=8 // step, file=io.StringIO()) as pbar:
 		_scan_progress(done, step, pbar, _StopAfterOne())
 		assert pbar.n == 5 // step
+
+
+##
+
+
+@pytest.mark.parametrize("n_alpha", [2, 3, 5, 20])
+def test_pwm_to_mapping_non_dna_alphabet(n_alpha):
+	r = numpy.random.RandomState(n_alpha)
+	pwm = r.dirichlet(numpy.ones(n_alpha), size=5).T
+	log_pwm = numpy.log2(pwm + 0.0001) - math.log2(1.0 / n_alpha)
+
+	smallest, mapping = _pwm_to_mapping(log_pwm, 0.1)
+
+	ints = numpy.round(log_pwm / 0.1).astype(numpy.int64)
+	pdf, offset = numpy.ones(1), 0
+	for i in range(ints.shape[1]):
+		col = ints[:, i]
+		kernel = numpy.zeros(col.max() - col.min() + 1)
+		numpy.add.at(kernel, col - col.min(), 1.0 / n_alpha)
+		pdf = numpy.convolve(pdf, kernel)
+		offset += col.min()
+	sf = numpy.cumsum(pdf[::-1])[::-1]
+
+	j = numpy.arange(len(mapping)) + smallest - offset
+	expected = numpy.ones(len(mapping))
+	inside = (j >= 0) & (j < len(sf))
+	expected[inside] = sf[j[inside]]
+	expected[j >= len(sf)] = 0
+
+	nonzero = expected > 0
+	assert_allclose(2 ** mapping[nonzero], expected[nonzero], rtol=1e-9)
+	assert numpy.all(numpy.isinf(mapping[~nonzero]))
+
+
+def test_fimo_non_dna_uniform_and_protein(tmp_path):
+	# A uniform 2-letter motif has p-value 1 everywhere and reports no hits.
+	X2 = numpy.zeros((2, 2, 30), dtype=numpy.int8)
+	X2[:, 0, ::2] = 1
+	X2[:, 1, 1::2] = 1
+	hits_u = fimo({'u': numpy.full((2, 10), 0.5)}, X2, alphabet=['0', '1'],
+		threshold=0.01, reverse_complement=False)[0]
+	assert len(hits_u) == 0
+
+	# Single-residue and 6-residue protein motifs on a 20-letter alphabet have
+	# consensus p-values 1/20 and (1/20)**6, and match FASTA scanning.
+	aa = list("ACDEFGHIKLMNPQRSTVWY")
+	pwm1 = numpy.zeros((20, 1))
+	pwm1[0, 0] = 1.0
+	X20_eye = numpy.eye(20, dtype=numpy.int8)[None]
+	hits_1 = fimo({'m1': pwm1}, X20_eye, alphabet=aa, threshold=0.1,
+		reverse_complement=False)[0]
+	assert len(hits_1) == 1
+	assert hits_1['start'].iloc[0] == 0
+	assert_allclose(hits_1['p-value'].values, [0.05], rtol=1e-5)
+
+	motif_seq = "ACDEFG"
+	pwm = numpy.zeros((20, 6))
+	for j, ch in enumerate(motif_seq):
+		pwm[aa.index(ch), j] = 1.0
+
+	bg_seq = "HIKLMNPQRSTVWY" + motif_seq + "HIKLMNPQRSTVWY"
+	fasta = str(tmp_path / "prot.fa")
+	_write_fasta(fasta, {'p0': bg_seq})
+
+	X20 = numpy.zeros((1, 20, len(bg_seq)), dtype=numpy.int8)
+	for j, ch in enumerate(bg_seq):
+		X20[0, aa.index(ch), j] = 1
+
+	hits_ohe = fimo({'m': pwm}, X20, alphabet=aa, bin_size=0.001,
+		threshold=1e-6, reverse_complement=False)[0]
+	hits_fa = fimo({'m': pwm}, fasta, alphabet=aa, bin_size=0.001,
+		threshold=1e-6, reverse_complement=False)[0]
+
+	assert len(hits_ohe) == 1
+	assert (hits_ohe['start'].iloc[0], hits_ohe['end'].iloc[0]) == (14, 20)
+	assert_allclose(hits_ohe['p-value'].values, [(1.0 / 20) ** 6], rtol=1e-5)
+	pandas.testing.assert_frame_equal(
+		hits_fa.assign(sequence_name=0), hits_ohe, check_dtype=False)

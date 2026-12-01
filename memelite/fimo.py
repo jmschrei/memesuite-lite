@@ -140,7 +140,7 @@ def _fill_mapping(int_log_pwm, smallest, logpdf, old_logpdf):
 	"""
 
 	n, l = int_log_pwm.shape
-	log_bg = math.log2(0.25)
+	log_bg = math.log2(1.0 / n)
 	size = old_logpdf.shape[0]
 
 	for j in range(size):
@@ -1286,7 +1286,8 @@ def fimo(motifs, sequences, alphabet=['A', 'C', 'G', 'T'], bin_size=0.1,
 	motif_lengths = numpy.cumsum(motif_lengths).astype(numpy.uint64)
 
 	motif_pwms = numpy.concatenate([pwm for _, pwm in motifs], axis=-1)
-	motif_pwms = numpy.log2(motif_pwms + eps) - math.log2(0.25)
+	motif_pwms = numpy.log2(motif_pwms + eps) - math.log2(
+		1.0 / motif_pwms.shape[0])
 
 	_smallest, _score_to_pvals_lengths, _score_to_pvals = _pvalue_tables(
 		motif_pwms, motif_lengths, bin_size)
