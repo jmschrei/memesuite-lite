@@ -2762,6 +2762,26 @@ def _tomtom(Q, T, Q_lens, T_lens, Q_norm, T_norm, rr_inv, rr_counts, n_nearest,
 	return results
   
 
+def _hash_target_columns(T, n_target_bins):
+	T_min = T.min(axis=-1, keepdims=True)
+	T_max = T.max(axis=-1, keepdims=True)
+	T_max[T_max == T_min] = T_min[T_max == T_min] + 1
+
+	T_ints = numpy.around((T - T_min) / (T_max - T_min) * (n_target_bins-1)).astype(numpy.int64)
+	if int(n_target_bins) ** len(T) <= numpy.iinfo(numpy.int64).max:
+		keys = T_ints.T.dot(int(n_target_bins) ** numpy.arange(len(T),
+			dtype=numpy.int64))
+	else:
+		dt = numpy.uint8 if n_target_bins <= 256 else '>i8'
+		Tc = numpy.ascontiguousarray(T_ints[::-1].T, dtype=dt)
+		keys = Tc.view(numpy.dtype((numpy.void,
+			Tc.dtype.itemsize * Tc.shape[1]))).ravel()
+
+	_, rr_idxs, rr_inv, rr_counts = numpy.unique(keys,
+		return_index=True, return_inverse=True, return_counts=True)
+	return rr_idxs, rr_inv.ravel(), rr_counts
+
+
 def tomtom(Qs, Ts, n_nearest=None, n_score_bins=100, n_median_bins=1000, 
 	n_target_bins=100, n_cache=100, reverse_complement=True, n_jobs=-1):
 	"""A method for assigning p-values to motif similarity.
@@ -2919,14 +2939,7 @@ def tomtom(Qs, Ts, n_nearest=None, n_score_bins=100, n_median_bins=1000,
 		raise ValueError("Cannot have all-zeroes as targets or query.")
 
 	if n_target_bins is not None:
-		T_min = T.min(axis=-1, keepdims=True)
-		T_max = T.max(axis=-1, keepdims=True)
-		T_max[T_max == T_min] = T_min[T_max == T_min] + 1
-
-		T_ints = numpy.around((T - T_min) / (T_max - T_min) * (n_target_bins-1))
-		T_ints = T_ints.T.dot(n_target_bins ** numpy.arange(len(T))[:, None])
-		_, rr_idxs, rr_inv, rr_counts = numpy.unique(T_ints.flatten(), 
-			return_index=True, return_inverse=True, return_counts=True)
+		rr_idxs, rr_inv, rr_counts = _hash_target_columns(T, n_target_bins)
 
 		# Advanced indexing along the last axis returns an F-ordered array;
 		# a C-ordered T makes each letter's row contiguous for the blocked

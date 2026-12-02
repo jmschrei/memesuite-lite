@@ -583,3 +583,19 @@ def test_symmetric_tomtom_few_motifs_warns():
 	with warnings.catch_warnings():
 		warnings.simplefilter("error")
 		symmetric_tomtom(pwms)
+
+
+def test_symmetric_tomtom_protein_target_bins():
+	state = numpy.random.RandomState(42)
+	m0 = numpy.zeros((20, 8))
+	m0[0], m0[16] = 0.2, 0.8
+	m1 = numpy.zeros((20, 8))
+	m1[1], m1[16] = 0.2, 0.8
+	pwms = [m0, m1, m1.copy()] + [state.dirichlet(numpy.ones(20), size=8).T
+		for _ in range(27)]
+
+	p, scores = symmetric_tomtom(pwms, n_target_bins=100,
+		reverse_complement=False)[:2]
+
+	assert scores[1, 2] > scores[0, 2]
+	assert p[1, 2] < 1e-9 and p[0, 2] > 1e-6
