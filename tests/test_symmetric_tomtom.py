@@ -78,6 +78,20 @@ def test_symmetric_tomtom_ndarray():
 	assert strands.shape == (12, 12)
 
 
+@pytest.mark.parametrize("reverse_complement", [True, False])
+def test_symmetric_tomtom_torch(reverse_complement):
+	torch = pytest.importorskip("torch")
+	pwms = generate_random_meme(n=25)
+	tensors = [torch.from_numpy(pwm) for pwm in pwms]
+	kwargs = {"reverse_complement": reverse_complement, "n_jobs": 1}
+	expected = symmetric_tomtom(pwms, **kwargs)
+	observed = symmetric_tomtom(tensors, **kwargs)
+
+	# The off-diagonal entries contain the computed alignments.
+	mask = ~numpy.eye(len(pwms), dtype=bool)
+	numpy.testing.assert_array_equal(observed[:, mask], expected[:, mask])
+
+
 def test_symmetric_tomtom_golden():
 	pwms = generate_random_meme(n=12)
 	p, scores, offsets, overlaps, strands = symmetric_tomtom(pwms)

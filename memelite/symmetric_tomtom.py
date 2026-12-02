@@ -318,7 +318,7 @@ def symmetric_tomtom(Xs, n_score_bins=100, n_median_bins=1000,
 	Q_norm = (Q ** 2).sum(axis=0)
 	
 	if reverse_complement:        
-		Xs = Xs + [X[::-1, ::-1] for X in Xs]
+		Xs = Xs + [numpy.asanyarray(X)[::-1, ::-1] for X in Xs]
 
 	T_lens = numpy.array([X.shape[-1] for X in Xs], dtype='int64')
 	T = numpy.concatenate(Xs, axis=-1)
