@@ -1,6 +1,8 @@
 # test_tomtom.py
 # Contact: Jacob Schreiber <jmschreiber91@gmail.com>
 
+from importlib import import_module
+
 import numba
 import numpy
 import pytest
@@ -986,6 +988,34 @@ def test_tomtom_n_jobs_restores_threads(mixed_pwms, n_jobs):
 	before = numba.get_num_threads()
 	tomtom(mixed_pwms[:3], mixed_pwms, n_jobs=n_jobs)
 	assert numba.get_num_threads() == before
+
+
+@pytest.mark.parametrize("function", ["tomtom", "symmetric_tomtom"])
+@pytest.mark.parametrize("kernel_failure", [False, True])
+def test_tomtom_restores_num_threads_on_error(monkeypatch, function, kernel_failure):
+	_require_threads(2)
+	module = import_module("memelite." + function)
+	compare = getattr(module, function)
+	motifs = [numpy.zeros((4, 3))]
+	args = (motifs, motifs) if function == "tomtom" else (motifs,)
+	if kernel_failure:
+		motifs[0][0] = 1
+
+		def fail(*args):
+			assert numba.get_num_threads() == 1
+			raise ValueError("kernel failed")
+
+		monkeypatch.setattr(module, "_tomtom", fail)
+
+	previous = numba.get_num_threads()
+	numba.set_num_threads(2)
+	try:
+		message = "kernel failed" if kernel_failure else "all-zeroes"
+		with pytest.raises(ValueError, match=message):
+			compare(*args, n_jobs=1)
+		assert numba.get_num_threads() == 2
+	finally:
+		numba.set_num_threads(previous)
 
 
 def test_tomtom_inputs_not_mutated(mixed_pwms):
