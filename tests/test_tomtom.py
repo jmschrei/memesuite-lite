@@ -1626,3 +1626,26 @@ def test_tomtom_few_targets_warns(reverse_complement):
 	with warnings.catch_warnings():
 		warnings.simplefilter("error")
 		tomtom(pwms[:2], pwms, reverse_complement=reverse_complement)
+
+
+@pytest.mark.parametrize("n_target_bins, hi_row, lo_val, hi_val", [
+	(100, 16, 0.2, 0.8),
+	(1000, 6, 0.02, 0.98),
+])
+def test_tomtom_protein_target_bins(n_target_bins, hi_row, lo_val, hi_val):
+	# For 20-letter protein PWMs, `n_target_bins ** arange(20)` overflowed
+	# int64 and lost low-order rows in float64, merging distinct columns.
+	state = numpy.random.RandomState(42)
+	m0 = numpy.zeros((20, 8))
+	m0[0], m0[hi_row] = lo_val, hi_val
+	m1 = numpy.zeros((20, 8))
+	m1[1], m1[hi_row] = lo_val, hi_val
+	pwms = [m0, m1] + [state.dirichlet(numpy.ones(20), size=8).T
+		for _ in range(28)]
+
+	p, scores = tomtom([m1], pwms, n_target_bins=n_target_bins,
+		reverse_complement=False)[:2]
+
+	assert p[0].argmin() == 1
+	assert scores[0, 1] > scores[0, 0]
+	assert p[0, 1] < 1e-11 and p[0, 1] < p[0, 0]

@@ -17,6 +17,7 @@ from .tomtom import _merge_rc_results
 
 from .tomtom import _integer_distances_and_histogram
 from .tomtom import _p_values
+from .tomtom import _hash_target_columns
 from .tomtom import tomtom
 from .tomtom import _MIN_TARGETS
 
@@ -329,14 +330,7 @@ def symmetric_tomtom(Xs, n_score_bins=100, n_median_bins=1000,
 		raise ValueError("Cannot have all-zeroes as targets or query.")
 
 	if n_target_bins is not None:
-		T_min = T.min(axis=-1, keepdims=True)
-		T_max = T.max(axis=-1, keepdims=True)
-		T_max[T_max == T_min] = T_min[T_max == T_min] + 1
-
-		T_ints = numpy.around((T - T_min) / (T_max - T_min) * (n_target_bins-1))
-		T_ints = T_ints.T.dot(n_target_bins ** numpy.arange(len(T))[:, None])
-		_, rr_idxs, rr_inv, rr_counts = numpy.unique(T_ints.flatten(), 
-			return_index=True, return_inverse=True, return_counts=True)
+		rr_idxs, rr_inv, rr_counts = _hash_target_columns(T, n_target_bins)
 
 		T = T[:, rr_idxs]
 		T_norm = T_norm[rr_idxs]
