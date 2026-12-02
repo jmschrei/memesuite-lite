@@ -7,6 +7,7 @@ import numpy
 import numba
 import warnings
 
+from functools import wraps
 from numba import njit
 from numba import prange
 from numba.core.cpu_options import ParallelOptions
@@ -2762,6 +2763,20 @@ def _tomtom(Q, T, Q_lens, T_lens, Q_norm, T_norm, rr_inv, rr_counts, n_nearest,
 	return results
   
 
+def _restore_num_threads(func):
+	"""Keep the caller's Numba thread mask after a motif comparison."""
+	@wraps(func)
+	def wrapped(*args, **kwargs):
+		n_threads = numba.get_num_threads()
+		try:
+			return func(*args, **kwargs)
+		finally:
+			if numba.get_num_threads() != n_threads:
+				numba.set_num_threads(n_threads)
+	return wrapped
+
+
+@_restore_num_threads
 def tomtom(Qs, Ts, n_nearest=None, n_score_bins=100, n_median_bins=1000, 
 	n_target_bins=100, n_cache=100, reverse_complement=True, n_jobs=-1):
 	"""A method for assigning p-values to motif similarity.
@@ -2876,13 +2891,12 @@ def tomtom(Qs, Ts, n_nearest=None, n_score_bins=100, n_median_bins=1000,
 			"target columns as the background, so with fewer than {} targets "
 			"they depend strongly on which targets are included. Use a larger "
 			"target set, such as a complete motif database, for reliable "
-			"p-values.".format(len(Ts), _MIN_TARGETS), stacklevel=2)
+			"p-values.".format(len(Ts), _MIN_TARGETS), stacklevel=3)
 
-	if n_jobs != -1:
-		_n_jobs = numba.get_num_threads()
-		numba.set_num_threads(n_jobs)
+	if n_jobs == -1:
+		n_jobs = numba.get_num_threads()
 	else:
-		n_jobs = _n_jobs = numba.get_num_threads()
+		numba.set_num_threads(n_jobs)
 
 	# Asking for more neighbors than there are targets returns every target;
 	# the surplus columns would otherwise be left uninitialized.
@@ -3002,8 +3016,5 @@ def tomtom(Qs, Ts, n_nearest=None, n_score_bins=100, n_median_bins=1000,
 			127 if narrow else -1, s_proto, numpy.argsort(Q_lens, kind='stable'))
 	finally:
 		numba.set_parallel_chunksize(_chunk)
-
-	if n_jobs != -1:
-		numba.set_num_threads(_n_jobs)
 
 	return results.transpose(2, 0, 1)

@@ -19,6 +19,7 @@ from .tomtom import _integer_distances_and_histogram
 from .tomtom import _p_values
 from .tomtom import tomtom
 from .tomtom import _MIN_TARGETS
+from .tomtom import _restore_num_threads
 
  
 @njit(cache=True)
@@ -191,6 +192,7 @@ def _tomtom(Q, T, Q_lens, T_lens, Q_norm, T_norm, rr_inv, rr_counts, n_nearest,
 	return results           
   
 
+@_restore_num_threads
 def symmetric_tomtom(Xs, n_score_bins=100, n_median_bins=1000, 
 	n_target_bins=100, n_cache=100, reverse_complement=True, n_jobs=-1):
 	"""A method for assigning p-values to motif similarity.
@@ -302,10 +304,9 @@ def symmetric_tomtom(Xs, n_score_bins=100, n_median_bins=1000,
 		warnings.warn("symmetric_tomtom was given {} motifs. Its p-values use "
 			"the motif columns as the background, so with fewer than {} motifs "
 			"they depend strongly on which motifs are included.".format(
-			len(Xs), _MIN_TARGETS), stacklevel=2)
+			len(Xs), _MIN_TARGETS), stacklevel=3)
 	
 	if n_jobs != -1:
-		_n_jobs = numba.get_num_threads()
 		numba.set_num_threads(n_jobs)
 
 	# Enforce ordering
@@ -350,9 +351,6 @@ def symmetric_tomtom(Xs, n_score_bins=100, n_median_bins=1000,
 	results = _tomtom(Q, T, Q_lens, T_lens, Q_norm, T_norm, rr_inv, rr_counts, 
 		-1, n_score_bins, n_median_bins, n_cache, numba.get_num_threads(), 
 		int(reverse_complement))
-
-	if n_jobs != -1:
-		numba.set_num_threads(_n_jobs)
 
 	### Undo swap 
 
